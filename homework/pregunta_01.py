@@ -71,3 +71,54 @@ def pregunta_01():
 
 
     """
+    import os
+    import zipfile
+    from pathlib import Path
+
+    import pandas as pd
+
+    repo_root = Path(".")
+    zip_path = repo_root / "files" / "input.zip"
+    input_dir = repo_root / "files" / "input"
+    output_dir = repo_root / "files" / "output"
+
+    # Ensure input directory exists: if not, try to unzip files/input.zip
+    if not input_dir.exists():
+        if not zip_path.exists():
+            raise FileNotFoundError(f"Expected '{zip_path}' or '{input_dir}' to exist")
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            # Extract into files/ so that files/input/ is created
+            zf.extractall(repo_root / "files")
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    for split in ("train", "test"):
+        phrases = []
+        targets = []
+
+        split_dir = input_dir / split
+        if not split_dir.exists():
+            # If a split is missing, create an empty CSV
+            df_empty = pd.DataFrame({"phrase": [], "target": []})
+            df_empty.to_csv(output_dir / f"{split}_dataset.csv", index=False)
+            continue
+
+        # iterate sentiment directories (positive, negative, neutral)
+        for sentiment_dir in sorted([p for p in split_dir.iterdir() if p.is_dir()]):
+            sentiment = sentiment_dir.name
+            # iterate files inside the sentiment directory
+            for txt_file in sorted([p for p in sentiment_dir.iterdir() if p.is_file()]):
+                try:
+                    with txt_file.open("r", encoding="utf-8") as fh:
+                        text = fh.read().strip()
+                except UnicodeDecodeError:
+                    # fallback to latin-1 if utf-8 fails
+                    with txt_file.open("r", encoding="latin-1") as fh:
+                        text = fh.read().strip()
+
+                phrases.append(text)
+                targets.append(sentiment)
+
+        df = pd.DataFrame({"phrase": phrases, "target": targets})
+        df.to_csv(output_dir / f"{split}_dataset.csv", index=False)
+
